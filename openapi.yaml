@@ -1,0 +1,1152 @@
+openapi: 3.1.0
+info:
+  title: License Management System API
+  description: |
+    A comprehensive license management system with support for subscription packs, customer management, and SDK integration.
+    
+    ## Features
+    - User authentication (Admin and Customer roles)
+    - Subscription pack management
+    - Customer management with soft delete
+    - Subscription lifecycle management
+    - SDK integration with API key authentication
+    - JWT authentication for frontend APIs
+    
+    ## Authentication
+    - **Frontend APIs**: Use JWT Bearer tokens (`Authorization: Bearer <token>`)
+    - **SDK APIs**: Use API keys (`X-API-Key: <api_key>`)
+    
+    ## Business Rules
+    - Only one active subscription per customer at a time
+    - Subscription lifecycle: requested → approved → active → inactive/expired
+    - Admin approval required for subscription activation
+    - Soft delete for customers and subscription packs
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Development server
+  - url: https://api.example.com
+    description: Production server
+
+paths:
+  # Health Check
+  /health:
+    get:
+      summary: Health Check
+      description: Check if the API is running
+      tags:
+        - System
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  # Frontend Authentication APIs
+  /api/customer/login:
+    post:
+      summary: Customer Login
+      description: Authenticate a customer and return JWT token
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/customer/signup:
+    post:
+      summary: Customer Registration
+      description: Register a new customer account
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/login:
+    post:
+      summary: Admin Login
+      description: Authenticate an admin user and return JWT token
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Frontend Protected APIs
+  /api/v1/profile:
+    get:
+      summary: Get User Profile
+      description: Get current user's profile information
+      tags:
+        - Profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  # Subscription Pack Management (Admin only)
+  /api/v1/packs:
+    get:
+      summary: List Subscription Packs
+      description: Get all subscription packs with pagination
+      tags:
+        - Subscription Packs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            default: created_at
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Subscription packs retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionPackListResponse'
+    post:
+      summary: Create Subscription Pack
+      description: Create a new subscription pack (Admin only)
+      tags:
+        - Subscription Packs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionPackRequest'
+      responses:
+        '201':
+          description: Subscription pack created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionPackResponse'
+
+  /api/v1/packs/{id}:
+    get:
+      summary: Get Subscription Pack
+      description: Get a specific subscription pack by ID
+      tags:
+        - Subscription Packs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Subscription pack retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionPackResponse'
+    put:
+      summary: Update Subscription Pack
+      description: Update an existing subscription pack (Admin only)
+      tags:
+        - Subscription Packs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionPackRequest'
+      responses:
+        '200':
+          description: Subscription pack updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionPackResponse'
+    delete:
+      summary: Delete Subscription Pack
+      description: Soft delete a subscription pack (Admin only)
+      tags:
+        - Subscription Packs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Subscription pack deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # Customer Management (Admin only)
+  /api/v1/customers:
+    get:
+      summary: List Customers
+      description: Get all customers with pagination (Admin only)
+      tags:
+        - Customers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            default: created_at
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Customers retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerListResponse'
+    post:
+      summary: Create Customer
+      description: Create a new customer (Admin only)
+      tags:
+        - Customers
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: Customer created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+
+  /api/v1/customers/{id}:
+    get:
+      summary: Get Customer
+      description: Get a specific customer by ID (Admin only)
+      tags:
+        - Customers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Customer retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+    put:
+      summary: Update Customer
+      description: Update an existing customer (Admin only)
+      tags:
+        - Customers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerRequest'
+      responses:
+        '200':
+          description: Customer updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+    delete:
+      summary: Delete Customer
+      description: Soft delete a customer (Admin only)
+      tags:
+        - Customers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Customer deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # Subscription Management
+  /api/v1/subscriptions/request:
+    post:
+      summary: Request Subscription
+      description: Request a new subscription (Customer only)
+      tags:
+        - Subscriptions
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionRequest'
+      responses:
+        '201':
+          description: Subscription request created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /api/v1/subscriptions/my-subscriptions:
+    get:
+      summary: Get My Subscriptions
+      description: Get current user's subscription history (Customer only)
+      tags:
+        - Subscriptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            default: created_at
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Subscriptions retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionListResponse'
+
+  /api/v1/subscriptions/current:
+    get:
+      summary: Get Current Subscription
+      description: Get current user's active subscription (Customer only)
+      tags:
+        - Subscriptions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current subscription retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /api/v1/subscriptions/deactivate:
+    put:
+      summary: Deactivate Subscription
+      description: Deactivate current user's active subscription (Customer only)
+      tags:
+        - Subscriptions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Subscription deactivated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  # Admin Subscription Management
+  /api/v1/subscriptions:
+    get:
+      summary: List All Subscriptions
+      description: Get all subscriptions with pagination (Admin only)
+      tags:
+        - Admin Subscriptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            default: created_at
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Subscriptions retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionListResponse'
+
+  /api/v1/subscriptions/{id}/approve:
+    put:
+      summary: Approve Subscription
+      description: Approve a subscription request (Admin only)
+      tags:
+        - Admin Subscriptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Subscription approved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /api/v1/subscriptions/{id}/assign:
+    put:
+      summary: Assign Subscription
+      description: Assign an approved subscription (Admin only)
+      tags:
+        - Admin Subscriptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Subscription assigned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /api/v1/subscriptions/{id}/unassign:
+    put:
+      summary: Unassign Subscription
+      description: Unassign an active subscription (Admin only)
+      tags:
+        - Admin Subscriptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Subscription unassigned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  # SDK Authentication
+  /sdk/auth/login:
+    post:
+      summary: SDK Authentication
+      description: Authenticate for SDK access and get API key
+      tags:
+        - SDK Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: SDK authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SDKAuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # SDK Protected APIs
+  /sdk/v1/subscription:
+    get:
+      summary: Get Current Subscription (SDK)
+      description: Get customer's current active subscription
+      tags:
+        - SDK Subscriptions
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Current subscription retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /sdk/v1/subscription/request:
+    post:
+      summary: Request Subscription (SDK)
+      description: Request a new subscription
+      tags:
+        - SDK Subscriptions
+      security:
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionRequest'
+      responses:
+        '201':
+          description: Subscription request created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /sdk/v1/subscription/deactivate:
+    put:
+      summary: Deactivate Subscription (SDK)
+      description: Deactivate current active subscription
+      tags:
+        - SDK Subscriptions
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Subscription deactivated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+
+  /sdk/v1/subscription/history:
+    get:
+      summary: Get Subscription History (SDK)
+      description: Get customer's subscription history
+      tags:
+        - SDK Subscriptions
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            default: created_at
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Subscription history retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionListResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token for frontend API authentication
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for SDK authentication
+
+  schemas:
+    # Request Schemas
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          minLength: 6
+          example: password123
+
+    SignupRequest:
+      type: object
+      required:
+        - email
+        - password
+        - name
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          minLength: 6
+          example: password123
+        name:
+          type: string
+          example: John Doe
+        phone:
+          type: string
+          example: +1234567890
+
+    SubscriptionPackRequest:
+      type: object
+      required:
+        - name
+        - sku
+        - price
+        - validity_months
+      properties:
+        name:
+          type: string
+          example: Premium Plan
+        description:
+          type: string
+          example: Premium subscription with advanced features
+        sku:
+          type: string
+          example: premium-plan
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 29.99
+        validity_months:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 6
+
+    CustomerRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          example: John Doe
+        phone:
+          type: string
+          example: +1234567890
+
+    SubscriptionRequest:
+      type: object
+      required:
+        - pack_id
+      properties:
+        pack_id:
+          type: integer
+          example: 1
+
+    # Response Schemas
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        role:
+          type: string
+          enum: [admin, customer]
+          example: customer
+        created_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+
+    Customer:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: John Doe
+        phone:
+          type: string
+          example: +1234567890
+        api_key:
+          type: string
+          example: sk-sdk-1234567890abcdef
+        created_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        user:
+          $ref: '#/components/schemas/User'
+
+    SubscriptionPack:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Premium Plan
+        description:
+          type: string
+          example: Premium subscription with advanced features
+        sku:
+          type: string
+          example: premium-plan
+        price:
+          type: number
+          format: decimal
+          example: 29.99
+        validity_months:
+          type: integer
+          example: 6
+        created_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+
+    Subscription:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        customer_id:
+          type: integer
+          example: 1
+        pack_id:
+          type: integer
+          example: 1
+        status:
+          type: string
+          enum: [requested, approved, active, inactive, expired]
+          example: active
+        requested_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2023-01-01T00:00:00Z"
+        assigned_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2023-01-01T00:00:00Z"
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2023-07-01T00:00:00Z"
+        deactivated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2023-01-01T00:00:00Z"
+        created_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2023-01-01T00:00:00Z"
+        customer:
+          $ref: '#/components/schemas/Customer'
+        pack:
+          $ref: '#/components/schemas/SubscriptionPack'
+
+    # API Response Schemas
+    APIResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+        pagination:
+          $ref: '#/components/schemas/PaginationResponse'
+        message:
+          type: string
+          example: Operation successful
+        error:
+          type: string
+          example: Error message
+
+    PaginationResponse:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 10
+        total:
+          type: integer
+          example: 100
+        total_pages:
+          type: integer
+          example: 10
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        api_key:
+          type: string
+          example: sk-sdk-1234567890abcdef
+        user:
+          $ref: '#/components/schemas/User'
+        customer:
+          $ref: '#/components/schemas/Customer'
+
+    SDKAuthResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            api_key:
+              type: string
+              example: sk-sdk-1234567890abcdef
+            user:
+              $ref: '#/components/schemas/User'
+            customer:
+              $ref: '#/components/schemas/Customer'
+        message:
+          type: string
+          example: SDK authentication successful
+
+    SubscriptionPackResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SubscriptionPack'
+
+    SubscriptionPackListResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/SubscriptionPack'
+
+    CustomerResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Customer'
+
+    CustomerListResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Customer'
+
+    SubscriptionResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Subscription'
+
+    SubscriptionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Subscription'
+
+    SuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              nullable: true
+
+    ErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIResponse'
+        - type: object
+          properties:
+            success:
+              type: boolean
+              example: false
+            error:
+              type: string
+              example: Error message
+
+tags:
+  - name: System
+    description: System health and status endpoints
+  - name: Authentication
+    description: User authentication endpoints
+  - name: Profile
+    description: User profile management
+  - name: Subscription Packs
+    description: Subscription pack management (Admin only)
+  - name: Customers
+    description: Customer management (Admin only)
+  - name: Subscriptions
+    description: Customer subscription operations
+  - name: Admin Subscriptions
+    description: Admin subscription management
+  - name: SDK Authentication
+    description: SDK authentication endpoints
+  - name: SDK Subscriptions
+    description: SDK subscription operations
